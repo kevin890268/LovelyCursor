@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>愛心小熊試玩</title>
+<style>
+:root{color-scheme:light;--sky:#d8e4f1;--paper:#fffdf8;--ink:#41291c;--soft:#6d5546;--red:#c62b33;--line:#a9bdd3}
+*{box-sizing:border-box}
+body{margin:0;touch-action:manipulation;min-height:100vh;background:var(--sky);color:var(--ink);font:17px/1.65 "Microsoft JhengHei UI","PingFang TC","Noto Sans TC",system-ui,sans-serif;padding:clamp(20px,5vw,64px)}
+main{max-width:980px;margin:auto;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(28px,6vw,80px);align-items:start}
+h1{font-size:clamp(38px,6vw,64px);line-height:1.15;margin:0 0 14px;font-weight:700}
+h2{font-size:20px;margin:0 0 6px}
+p{margin:0 0 18px;max-width:30em}
+.soft{color:var(--soft)}
+label{display:block;font-weight:700;margin:26px 0 6px}
+textarea{width:100%;height:92px;resize:vertical;font:inherit;color:inherit;background:var(--paper);border:2px solid var(--ink);border-radius:10px;padding:10px 12px}
+fieldset{border:0;padding:0;margin:24px 0 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+legend{font-weight:700;padding:0;margin-bottom:6px}
+button{font:inherit;color:inherit;background:transparent;border:2px solid var(--ink);border-radius:10px;padding:5px 16px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;padding:12px 0;border-bottom:2px dashed var(--line)}
+li b{display:block}
+li svg{width:30px;height:30px;margin-top:4px;overflow:visible}
+li path{fill:transparent;stroke:var(--soft);stroke-width:2;stroke-dasharray:3 2.6}
+li.done path{fill:var(--red);stroke:var(--red);stroke-dasharray:none}
+li.done path+path{fill:none;stroke:#ffe6cc;stroke-width:1.3;stroke-dasharray:2.6 2}
+li path+path{stroke:none}
+#stage{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:9}
+#bear{position:absolute;left:0;top:0;will-change:transform}
+#load{position:absolute;left:0;top:0;overflow:hidden;transition:opacity .12s}
+#load img{display:block;height:100%;width:auto;max-width:none;animation:eat 2.1666s steps(32) infinite}
+#load.gone{opacity:0}
+@keyframes eat{to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){#load img{animation:none}}
+#say{min-height:1.65em;font-weight:700}
+@media (max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+@media (hover:none){.mouse{display:none}}
+</style>
+</head>
+<body>
+<main>
+<section>
+<h1>愛心小熊</h1>
+<p>牠會跟著你的游標或手指走。逗逗牠，看牠怎麼反應。</p>
+<p id="say" role="status">小熊正在起床…</p>
+<label for="t">在這裡打字</label>
+<textarea id="t" placeholder="寫一句話給小熊"></textarea>
+<fieldset id="sizes"><legend>小熊大小</legend><button type="button" data-s="36">小</button><button type="button" data-s="50" aria-pressed="true">中</button><button type="button" data-s="70">大</button></fieldset>
+<p class="soft" style="margin-top:26px">這是試玩版，小熊只在這個網頁裡活動。你打的字只留在這一頁，不會送出去。</p>
+</section>
+<section>
+<h2>試試這些動作</h2>
+<ul id="list"></ul>
+</section>
+</main>
+<div id="stage" aria-hidden="true"><div id="load"><img alt="" src="@@LOADING@@"></div><canvas id="bear"></canvas></div>
+<script id="frag" type="x-shader">@@FRAG@@</script>
+<script>
+"use strict";
+// Same behaviour and rig as src/Rabbit.cs (Step) and src/Bear.cs (Build).
+const sin=Math.sin,cos=Math.cos,abs=Math.abs,PI=Math.PI,max=Math.max,min=Math.min,rnd=Math.random;
+const Cl=(v,a,b)=>v<a?a:v>b?b:v, Mix=(a,b,k)=>a+(b-a)*k, Ease=(c,t,r,dt)=>t+(c-t)*Math.exp(-r*dt);
+const V=(x,y,z)=>[x,y,z], add=(...v)=>v.reduce((a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]]), sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], lerp=(a,b,k)=>a.map((q,i)=>q+(b[i]-q)*k);
+const rotZ=(v,a)=>[cos(a)*v[0]-sin(a)*v[1],sin(a)*v[0]+cos(a)*v[1],v[2]];
+const MX=a=>[1,0,0,0,cos(a),-sin(a),0,sin(a),cos(a)], MY=a=>[cos(a),0,sin(a),0,1,0,-sin(a),0,cos(a)], MZ=a=>[cos(a),-sin(a),0,sin(a),cos(a),0,0,0,1];
+const mm=(...m)=>m.reduce((a,b)=>{const r=Array(9).fill(0);for(let i=0;i<3;i++)for(let j=0;j<3;j++)for(let k=0;k<3;k++)r[i*3+j]+=a[i*3+k]*b[k*3+j];return r;});
+const mv=(m,v)=>[0,3,6].map(i=>m[i]*v[0]+m[i+1]*v[1]+m[i+2]*v[2]), tmv=(m,v)=>[0,1,2].map(i=>m[i]*v[0]+m[i+3]*v[1]+m[i+6]*v[2]);
+const NONE=0,WASH=1,EAT=2,PERI=3,SLEEP=4,BINKY=5,FLOP=6,GAP=0.52;
+
+class Bear{
+  constructor(){Object.assign(this,{parts:[],act:0,idle:0,w:Array(7).fill(0),time:0,actT:0,vx:0,vy:0,speed:0,theta:2.2,tilt:0,phase:0,move:0,sit:0,drag:0,type:0,link:0,tap:0,tapR:0,spin:0,spinV:0,ball:0,lagX:0,lagY:0,lagVX:0,lagVY:0,ears:0,blinkT:2,blink:0,nextAct:5,earTw:0,earTwT:3,dragT:0,clickAge:9,tw:1,alpha:1,zT:0,starT:0,face:-1,pl:false,pr:false,first:true,turns:[],turnDir:0,turnDist:0,pulse:0,wave:0,earA:0,earV:0,hopAmp:0});}
+  start(a){this.act=a;this.actT=0;}
+  emit(kind,x,y,vx,vy,life,size){if(this.parts.length<40)this.parts.push({kind,x,y,vx,vy,life,size,age:0,rot:rnd()*0.8-0.4});}
+  step(dt,n,pxu){
+    const s=this,w=s.w; dt=Cl(dt,0.001,0.05); s.time+=dt; s.actT+=dt; s.clickAge+=dt;
+    if(s.first){s.lastX=n.x;s.lastY=n.y;s.AX=n.x;s.AY=n.y;s.first=false;}
+    const dx=(n.x-s.lastX)/pxu,dy=-(n.y-s.lastY)/pxu; s.lastX=n.x;s.lastY=n.y; const dist=Math.hypot(dx,dy);
+    const near=1-max(s.tap,n.left?1:s.drag), ex=n.x-s.face*GAP*near*pxu-s.AX, ey=n.y+0.10*near*pxu-s.AY, far=Math.hypot(ex,ey)/pxu;
+    let f=s.act===FLOP&&far<2.5?0:1-Math.exp(-(n.left?22:7.5)*dt); if(far*f<0.0015)f=far<0.02?1:f;
+    s.AX+=ex*f;s.AY+=ey*f; const mdx=ex*f/pxu,mdy=-ey*f/pxu, side=(n.x-s.AX)/pxu; if(abs(side)>0.8&&!n.left)s.face=side>0?1:-1;
+    s.vx=Ease(s.vx,mdx/dt,16,dt);s.vy=Ease(s.vy,mdy/dt,16,dt);s.speed=Math.hypot(s.vx,s.vy);
+    const moving=s.speed>0.7, woke=dist>0.02||n.left||n.right||n.wheel!==0;
+    if(woke){s.idle=0;s.nextAct=5+rnd()*3;if(s.act!==FLOP&&s.act!==BINKY)s.act=NONE;}else s.idle+=dt;
+    if(n.typing){s.idle=0;if(s.act!==FLOP)s.act=NONE;}
+    if(n.left&&!s.pl){if(s.clickAge<0.42&&s.act!==FLOP){s.start(BINKY);s.clickAge=9;}else s.clickAge=0;s.tap=1;s.dragT=0;s.emit('o',0,0,0,0,0.38,0.5);}
+    if(n.right&&!s.pr){s.tapR=1;s.tw=-s.tw;s.emit('o',0,0,0,0,0.38,0.4);}
+    if(n.left)s.dragT+=dist;s.pl=n.left;s.pr=n.right;
+    if(n.wheel){s.spinV=Cl(s.spinV+n.wheel*7,-22,22);if(s.act!==FLOP)s.act=NONE;}
+    if(abs(dx)>0.015){const g=Math.sign(dx);if(g!==s.turnDir){if(s.turnDist>0.9)s.turns.push(s.time);s.turnDir=g;s.turnDist=0;}s.turnDist+=abs(dx);}
+    s.turns=s.turns.filter(q=>s.time-q<=1.1);
+    if(s.act!==FLOP&&!n.left){if(s.turns.length>=8){s.start(FLOP);s.turns=[];}else if(s.turns.length===4&&s.time-s.turns[3]<dt*1.5)for(let i=0;i<4;i++)s.emit('h',(rnd()-0.5)*1.6-s.face*0.5,1.5+rnd()*0.5,(rnd()-0.5)*0.5,0.75,1.2,0.17);}
+    if(s.act===FLOP&&s.actT>2.6||s.act===BINKY&&s.actT>0.72)s.act=NONE;
+    if(s.act===WASH&&s.actT>3.4||s.act===EAT&&s.actT>5.2||s.act===PERI&&s.actT>2.8){s.act=NONE;s.nextAct=s.idle+3.5+rnd()*5;}
+    if(s.act===NONE&&s.idle>s.nextAct&&!n.left){if(s.idle>28)s.start(SLEEP);else{const r=rnd()*5|0;s.start(r<2?WASH:r<4?EAT:PERI);}}
+    for(let i=1;i<7;i++)w[i]=Ease(w[i],s.act===i?1:0,i===5?22:i===4?3:i===6?11:9,dt);
+    const dragging=n.left&&s.dragT>0.12;
+    s.move=Ease(s.move,moving&&!dragging?1:0,moving?14:7,dt);s.sit=Ease(s.sit,!moving&&s.idle>0.7&&s.act!==SLEEP?1:0,5,dt);s.drag=Ease(s.drag,dragging?1:0,14,dt);
+    s.type=Ease(s.type,n.typing?1:0,9,dt);s.link=Ease(s.link,n.link?1:0,14,dt);s.tap=Ease(s.tap,n.left&&!dragging?0.75:0,13,dt);s.tapR=Ease(s.tapR,0,5,dt);s.alpha=Ease(s.alpha,n.typing?0.45:1,6,dt);
+    if(abs(s.vx)>4&&dragging)s.face=s.vx>0?1:-1;
+    const off=moving?0.66:Mix(0.80,1.08,s.sit);s.theta=Ease(s.theta,s.face>0?off:PI-off,11,dt);
+    s.tilt=Ease(s.tilt,moving?Cl(Math.atan2(s.vy,abs(s.vx)+2),-0.62,0.62)*0.85:0,9,dt);
+    const fr=()=>s.phase-Math.floor(s.phase);
+    if(moving&&!dragging)s.phase+=Cl(1.9+s.speed*0.13,1.9,4.4)*dt;else{const q=fr();if(q>0.02)s.phase=q>0.97?Math.floor(s.phase)+1:s.phase+3.2*dt;}
+    s.hopAmp=max(s.move,fr()>0.02?0.35:0);
+    s.spin+=s.spinV*dt;s.spinV=Ease(s.spinV,0,2.6,dt);s.ball=Ease(s.ball,abs(s.spinV)>2.2?1:0,14,dt);
+    if(abs(s.spinV)<=2.2)s.spin=Ease(s.spin,Math.round(s.spin/(2*PI))*2*PI,9,dt);
+    s.lagVX+=(-s.lagX*260-s.lagVX*22)*dt;s.lagVY+=(-s.lagY*260-s.lagVY*22)*dt;
+    s.lagX=Cl(s.lagX+s.lagVX*dt-mdx*0.35,-0.20,0.20);s.lagY=Cl(s.lagY+s.lagVY*dt-mdy*0.35,-0.13,0.13);
+    s.blinkT-=dt;if(s.blinkT<0){s.blinkT=1.8+rnd()*3.5;s.blink=1;}s.blink=max(0,s.blink-dt*6.5);
+    s.earTwT-=dt;if(s.earTwT<0){s.earTwT=1.5+rnd()*3.5;s.earTw=1;s.tw=rnd()<0.5?-1:1;}s.earTw=max(0,s.earTw-dt*3);
+    s.ears=Ease(s.ears,Cl(0.10+0.075*s.speed,0,1.25)*max(s.move,s.drag)+s.drag*0.5,10,dt);
+    const p=s.build(dt);
+    for(const q of s.parts){q.age+=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;} s.parts=s.parts.filter(q=>q.age<q.life);
+    return p;
+  }
+  get lively(){const s=this,w=s.w;return s.speed>0.05||s.move>.03||w[5]>.03||w[6]>.03||s.ball>.03||s.tap>.03||s.drag>.03||s.type>.03||s.parts.length>0&&s.act!==SLEEP||w[1]>.1||w[2]>.1;}
+  build(dt){
+    const s=this,t=s.time,[,rub,honey,lookout,sleep,jumpW,flop]=s.w,{drag,tap,move,ball,tapR,link,actT}=s;
+    const jt=Cl(actT/0.66,0,1),jump=jumpW*sin(PI*jt),run=Cl((s.speed-5)/7,0,1),peek=s.type;
+    const sitting=Cl(max(honey,sleep,rub,flop,s.sit*Cl((s.idle-2.2)*1.5,0,1)*(1-lookout)),0,1)*(1-move)*(1-drag);
+    const step=sin(2*PI*s.phase),lift=cos(2*PI*s.phase),hop=s.hopAmp,bob=abs(step)*hop*Mix(0.05,0.13,run),breathe=sin(t*Mix(3,1.6,sleep));
+    s.pulse=Ease(s.pulse,s.act===BINKY?1:0,9,dt);s.wave=Ease(s.wave,tapR>0.12||lookout>0.5?1:0,10,dt);const wave=s.wave;
+    s.earV+=(-s.earA*190-s.earV*9+s.lagX*260*-s.face+s.lagVY*6)*dt;s.earA=Cl(s.earA+s.earV*dt,-0.9,0.9);
+    const p={sh:[],fp:[],hip:[],bpw:[]};p.C=V(0,0.90,0);
+    const cam=mm(MX(0.22),MY(-s.theta)),sway=step*hop*Mix(0.10,0.06,run),lean=-(run*0.20+0.05)*move+drag*0.30-tap*0.10+s.tilt*0.55;
+    p.M=mm(cam,MX(sway+jump*0.10),MZ(lean-s.spin));
+    const lag=tmv(cam,V(s.lagX,s.lagY,0));lag[1]=s.lagY;const air=bob+jump*0.62,off=V(lag[0]*0.5,air+lag[1]*0.4,lag[2]*0.5),squash=tap*0.05+(jumpW>0.05&&jt>=1?0.04:0);
+    p.B=add(V(0,0.60-sitting*0.150-squash*0.5+breathe*0.004,0),off);p.bp=sitting*0.10-peek*0.06-honey*0.08;
+    p.H=add(V(0.03+peek*0.03+honey*0.02+sleep*0.05,1.485-sitting*0.150-squash-peek*0.03-sleep*0.05+breathe*0.007,0),off,V(-lag[0]*0.18,-abs(s.lagY)*0.1,-lag[2]*0.18));
+    const munch=0.5+0.5*sin(t*11),dip=0.5-0.5*cos(actT*2.9);
+    const nod=-0.03-tap*0.12-drag*0.14+run*move*0.12-sleep*0.30-peek*0.10-honey*0.10-rub*0.08+jump*0.14-lean*0.5;
+    const look=lookout*sin(actT*2.3)*0.55+sitting*(1-honey)*(1-sleep)*0.20*sin(t*0.8);
+    const th=tapR*0.22*s.tw+wave*0.10+link*0.12+sleep*0.16+flop*0.16*sin(t*5)+rub*0.10*sin(t*4)-sway*0.6+sin(t*1.1)*0.03;
+    p.HM=mm(MY(look),MZ(nod),MX(th));
+    const ear=(sg)=>(s.tw*sg>0?s.earTw*sin(s.earTw*14):0)-s.ears*0.4+s.earA+link*0.4+sg*step*hop*0.25;p.ear=[ear(1),ear(-1),0,0];
+    let k=Cl(0.5+cos(s.theta)*1.4,0,1);k=k*k*(3-2*k);const reach=V(0.66,0.36,Mix(0.17,-0.17,k));
+    for(let i=0;i<2;i++){
+      const z=i?-1:1,lead=i?k:1-k,sg=z*step*hop;
+      p.sh[i]=add(p.B,rotZ(V(0,0.385,0.205*z),p.bp));p.hip[i]=add(p.B,V(0.03,-0.27,0.200*z));
+      let h=add(p.B,V(0.11+0.03*sin(t*1.6+i),0.050,0.475*z),V(-sg*Mix(0.24,0.34,run),abs(sg)*Mix(0.05,0.20,run),-0.02*z*run));
+      h=lerp(h,reach,max(tap*lead,drag));
+      h=lerp(h,add(p.H,V(0.08,0.10+0.05*sin(t*14),0.64*z)),wave*(1-lead)*(1-drag)*(1-honey)*(1-sleep));
+      h=lerp(h,add(p.H,V(0.06,0.20,0.62*z)),jump);h=lerp(h,add(p.H,V(0.460,0.065,0.175*z)),peek);
+      h=lerp(h,add(p.H,V(0.455,0.050+0.04*sin(t*9+i),(0.195+0.02*sin(t*9))*z)),rub);
+      const hug=add(p.B,V(0.56,-0.02,0.235*z)),jar=add(p.B,V(0.60,0.15,0.05*z)),mouth=add(p.H,V(0.590,-0.290,0.05*z));
+      h=lerp(h,lead>0.5?lerp(jar,mouth,dip):hug,honey);h=lerp(h,add(hug,V(0.02,0.05,0)),sleep);
+      h=lerp(h,add(p.B,V(0.02+0.03*sin(t*6),0.06,0.52*z)),flop);p.fp[i]=lerp(h,add(p.C,V(0.36,-0.22,0.22*z)),ball);
+      const fl=max(0,i?-lift:lift)*hop,o2=V(off[0],0,off[2]);
+      let f=add(V(0.02+sg*Mix(0.17,0.32,run),0.112+fl*Mix(0.08,0.17,run)+jump*0.60,0.185*z),o2);
+      f=lerp(f,add(V(0.50,0.125,0.285*z),o2),sitting);f=lerp(f,V(0.30-0.05*sin(t*18+i*3),0.112,0.20*z),drag);p.bpw[i]=lerp(f,add(p.C,V(0.22,-0.52,0.20*z)),ball);
+    }
+    if(ball>0.001){p.B=lerp(p.B,add(p.C,V(-0.06,-0.16,0)),ball);p.H=lerp(p.H,add(p.C,V(0.14,0.24,0)),ball);for(let i=0;i<2;i++){const z=i?-1:1;p.sh[i]=add(p.B,V(0.02,0.385,0.205*z));p.hip[i]=add(p.B,V(0.02,-0.27,0.2*z));}}
+    p.pot=[...add(p.B,V(0.62,Mix(-0.13,-0.06,sleep),0)),Cl((max(honey,sleep)-0.30)*1.7,0,1)];
+    p.chew=max(honey*(0.35+0.65*(dip>0.6?munch:0.2)),jump);p.pulse=s.pulse*(0.5+0.5*sin(t*16))+tap*0.3;
+    p.open=Cl(1-(s.blink>0?sin(s.blink*PI):0)-sleep*1.2-rub-flop*1.1-jump*1.2-peek-ball-drag*0.25-(dip>0.72?honey:0),0,1);p.happy=sleep>0.4?0:1;p.alpha=s.alpha;
+    p.anchor=mv(cam,sub(add(reach,V(0.10,-0.03,0)),p.C));
+    const sh=mv(cam,sub(V(p.B[0]+0.06*sitting,0,off[2]*0.5),p.C)),a=Cl(air,0,1);p.shadow=[sh[0]+0.10,sh[1],(0.66+sitting*0.12)*(1-a*0.35),0.23*(1-a*0.5)];
+    const head=sub(mv(p.M,sub(p.H,p.C)),p.anchor);
+    if(s.act===SLEEP&&sleep>0.7&&(s.zT-=dt)<0){s.zT=1.5;s.emit('z',head[0]+0.45,head[1]+0.45,0.16,0.34,2.4,0.25);}
+    if(s.act===FLOP&&actT<2.2&&(s.starT-=dt)<0){s.starT=0.2;const q=t*5;s.emit('s',head[0]+cos(q)*0.55,head[1]+0.62+sin(q)*0.12,0,0.10,0.7,0.13);}
+    if(s.act===BINKY&&actT<dt*1.5)for(let i=0;i<4;i++)s.emit('h',head[0]+(i-1.5)*0.52,head[1]+0.82+(i%2)*0.15,(i-1.5)*0.35,0.5,1.1,0.15);
+    return p;
+  }
+}
+
+const $=q=>document.querySelector(q), say=$('#say'), view=$('#bear'), ctx=view.getContext('2d'), VIEW=4.7, MIDY=0.22;
+const glc=document.createElement('canvas'), gl=glc.getContext('webgl2',{premultipliedAlpha:true,antialias:false,alpha:true});
+let hello=false,pxu=50,prog,ready=false; const loc={};
+const L=n=>n in loc?loc[n]:loc[n]=gl.getUniformLocation(prog,n);
+function begin(){
+  const mk=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);return s;};
+  prog=gl.createProgram();const vs=mk(gl.VERTEX_SHADER,"#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}"),fs=mk(gl.FRAGMENT_SHADER,$('#frag').textContent.trim());
+  gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);
+  const ext=gl.getExtension('KHR_parallel_shader_compile');
+  (function wait(){
+    if(ext&&!gl.getProgramParameter(prog,ext.COMPLETION_STATUS_KHR))return void setTimeout(wait,60);
+    if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){console.error(gl.getShaderInfoLog(fs)||gl.getProgramInfoLog(prog));say.textContent='小熊畫不出來，請換一個瀏覽器試試。';$('#load').remove();return;}
+    gl.useProgram(prog);gl.bindVertexArray(gl.createVertexArray());ready=true;hello=true;say.textContent='小熊來了，動動滑鼠吧！';if(matchMedia('(hover:none)').matches)say.textContent='小熊來了，點一下畫面吧！';
+  })();
+}
+function draw(p){
+  const dpr=min(devicePixelRatio||1,2),S=Math.round(pxu*VIEW*dpr),u=pxu*dpr,ss=dpr>1.4?1.5:2,G=Math.round(S*ss);
+  if(glc.width!==G){glc.width=glc.height=G;view.width=view.height=S;view.style.width=view.style.height=S/dpr+'px';}
+  gl.viewport(0,0,G,G);
+  const f=(n,...v)=>gl['uniform'+v.length+'fv'](L(n),v),m=(n,v)=>gl.uniformMatrix3fv(L(n),true,v),two=(n,v)=>gl.uniform3fv(L(n),v.flat());
+  f('uPulse',p.pulse);f('uRes',G,G);f('uPxu',u*ss);f('uCenter',0,MIDY);m('uM',p.M);m('uHM',p.HM);f('uC',...p.C);f('uB',...p.B);f('uBP',p.bp);f('uH',...p.H);f('uEar',...p.ear);
+  two('uSh',p.sh);two('uFp',p.fp);two('uHip',p.hip);two('uBp',p.bpw);f('uOpen',p.open);f('uHappy',p.happy);f('uChew',p.chew);f('uCarrot',...p.pot);f('uShadow',...p.shadow);f('uAlpha',p.alpha);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,S,S);ctx.imageSmoothingQuality='high';ctx.drawImage(glc,0,0,S,S);
+  const hx=S/2+p.anchor[0]*u,hy=S/2-(p.anchor[1]-MIDY)*u;for(const q of bear.parts)particle(q,hx+q.x*u,hy-q.y*u,u,p.alpha);
+  view.style.transform=`translate(${bear.AX-hx/dpr}px,${bear.AY-hy/dpr}px)`;
+}
+function particle(q,x,y,u,alpha){
+  const k=q.age/q.life,s=q.size*u;ctx.save();ctx.translate(x,y);ctx.lineJoin='round';ctx.beginPath();
+  if(q.kind==='o'){ctx.globalAlpha=0.86*(1-k)*alpha;ctx.strokeStyle='#ff8098';ctx.lineWidth=u*0.05;ctx.arc(0,0,s*(0.25+0.6*k),0,7);ctx.stroke();ctx.restore();return;}
+  ctx.globalAlpha=Cl(alpha*(k<0.15?k/0.15:k>0.6?(1-k)/0.4:1),0,1);ctx.rotate((q.rot*40+(q.kind==='s'?k*120:0))*PI/180);
+  if(q.kind==='h'){ctx.fillStyle='#ff7a96';ctx.moveTo(0,s*0.9);ctx.bezierCurveTo(-s*1.5,-s*0.1,-s*0.8,-s*1.1,0,-s*0.35);ctx.bezierCurveTo(s*0.8,-s*1.1,s*1.5,-s*0.1,0,s*0.9);}
+  else if(q.kind==='s'){ctx.fillStyle='#ffcd50';for(let i=0;i<10;i++){const a=i*PI/5-PI/2,r=i%2?s*0.48:s;ctx.lineTo(cos(a)*r,sin(a)*r);}}
+  else{ctx.fillStyle='#808acd';const z=s*(0.45+0.35*k),t=z*0.42;for(const[a,b]of[[-z,-z],[z,-z],[z,-z+t],[-z*0.25,z-t],[z,z-t],[z,z],[-z,z],[-z,z-t],[z*0.25,-z+t],[-z,-z+t]])ctx.lineTo(a,b);}
+  ctx.closePath();ctx.strokeStyle='#fff';ctx.lineWidth=u*0.07;ctx.stroke();ctx.fill();ctx.restore();
+}
+
+// ---- things to try -------------------------------------------------
+const tries=[['run','快速移動','牠會小跑步追上來'],['tap','點一下','伸手拍拍你點的地方'],['jump','連點兩下','開心跳起來，飄出愛心'],['wave','按右鍵','向你揮揮手','mouse'],['drag','按住拖曳','坐下來，兩手拉住','mouse'],['roll','滾動滾輪','縮成一顆球滾一圈','mouse'],['type','打字','遮住眼睛，不偷看'],['dizzy','快速左右搖','搖太久會頭暈','mouse'],['rest','停下來等一會','牠會挖蜂蜜吃，或揉揉眼睛']];
+const heart='M15 26 C2 17 3 5 10 5 C13 5 15 8 15 9.5 C15 8 17 5 20 5 C27 5 28 17 15 26Z',inner='M15 22.4 C5.6 15.6 6.4 8 10.4 8 C13 8 14.4 10.4 15 12.6 C15.6 10.4 17 8 19.6 8 C23.6 8 24.4 15.6 15 22.4Z';
+$('#list').innerHTML=tries.map(([id,a,b,c])=>`<li id="do-${id}" class="${c||''}"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="${heart}"/><path d="${inner}"/></svg><span><b>${a}</b><span class="soft">${b}</span></span></li>`).join('');
+const done=new Set(),mark=(id,text)=>{if(done.has(id))return;done.add(id);$('#do-'+id).classList.add('done');const left=[...document.querySelectorAll('#list li')].filter(e=>!e.classList.contains('done')&&getComputedStyle(e).display!=='none').length;say.textContent=left?text:'全部都試過了，小熊很開心！';};
+
+// ---- input ----------------------------------------------------------
+const bear=new Bear(),inp={x:innerWidth*0.5,y:innerHeight*0.55,left:false,right:false,wheel:0,typing:false,link:false};
+let wheel=0,typeUntil=0,rightUntil=0,tapUntil=0,held=false;
+const at=e=>{inp.x=e.clientX;inp.y=e.clientY;};
+addEventListener('pointermove',e=>{at(e);inp.link=!!e.target.closest?.('button,a');},{passive:true});
+addEventListener('pointerdown',e=>{at(e);if(e.pointerType==='touch'){tapUntil=performance.now()+140;return;}if(e.button===0){held=true;tapUntil=performance.now()+50;}if(e.button===2)rightUntil=performance.now()+80;});
+for(const n of['pointerup','pointercancel','blur'])addEventListener(n,()=>{held=false;});
+addEventListener('dragstart',e=>e.preventDefault());
+addEventListener('dblclick',()=>{if(bear.act!==FLOP&&bear.act!==BINKY)bear.start(BINKY);});
+addEventListener('contextmenu',e=>{if(e.target.id!=='t')e.preventDefault();});
+addEventListener('wheel',e=>{wheel+=Cl(-e.deltaY*(e.deltaMode?33:1)/100,-1,1);},{passive:true});
+$('#t').addEventListener('input',()=>{typeUntil=performance.now()+900;});
+$('#sizes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pxu=+b.dataset.s;for(const q of e.currentTarget.querySelectorAll('button'))q.setAttribute('aria-pressed',q===b);});
+
+let last=0,greeting=0;const stats={frames:0,ms:0};
+// While the browser prepares the bear, a picture strip of it eating honey keeps the pointer company.
+const [,LW,LH,LX,LY,LU]='@@STRIP@@'.split(' ').map(Number),wait={x:inp.x+GAP*pxu,y:inp.y+0.1*pxu,t:0},load=$('#load');
+function waiting(now){
+  const k=pxu/LU,f=wait.t?1-Math.exp(-7.5*(now-wait.t)/1000):1;wait.t=now;wait.x+=(inp.x+GAP*pxu-wait.x)*f;wait.y+=(inp.y+0.1*pxu-wait.y)*f;
+  load.style.width=LW*k+'px';load.style.height=LH*k+'px';load.style.transform=`translate(${wait.x-LX*k}px,${wait.y-LY*k}px)`;
+}
+function frame(now){
+  requestAnimationFrame(frame);if(!ready){waiting(now);return;}
+  const busy=bear.lively||wheel||held||now<typeUntil||now<tapUntil||now<rightUntil||inp.x!==bear.lastX||inp.y!==bear.lastY;
+  if(!busy&&now-last<30)return;                    // calm: half the frames are enough
+  const dt=last?(now-last)/1000:0.016;last=now;const t0=performance.now();
+  inp.left=held||now<tapUntil;inp.right=now<rightUntil;inp.typing=now<typeUntil;inp.wheel=wheel;wheel=0;
+  if(hello){hello=false;Object.assign(bear,{theta:PI-1.08,sit:1,AX:wait.x,AY:wait.y,lastX:inp.x,lastY:inp.y,first:false});bear.w[EAT]=1;bear.start(BINKY);greeting=now+900;$('#load').classList.add('gone');}      // stands up where the loading picture sat
+  draw(bear.step(dt,inp,pxu));stats.frames++;stats.ms+=performance.now()-t0;
+  if(bear.speed>6)mark('run','追上你了！');if(bear.tap>0.6)mark('tap','拍拍！');if(bear.act===BINKY&&now>greeting)mark('jump','跳起來了！');if(bear.tapR>0.5)mark('wave','你好呀！');
+  if(bear.drag>0.7)mark('drag','拉住你了！');if(bear.ball>0.6)mark('roll','滾一圈！');if(bear.type>0.6)mark('type','牠沒有偷看。');if(bear.act===FLOP)mark('dizzy','頭好暈…');if([WASH,EAT,PERI,SLEEP].includes(bear.act)&&bear.actT>0.5)mark('rest','休息一下。');
+}
+if(gl){setTimeout(begin,30);requestAnimationFrame(frame);}else $('#load').remove(),say.textContent='這個瀏覽器不支援 WebGL 2，請換新版的 Chrome、Edge 或 Safari。';
+</script>
+</body>
+</html>
