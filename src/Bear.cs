@@ -3,14 +3,18 @@ using System;
 
 namespace BunnyCursor
 {
+    /// The child in the puppy suit walks like the bear, but eats a biscuit with both hands and hides under the hood.
+    public class Kid : Bear { public Kid() { kid = true; } }
+
     public class Bear : Rabbit
     {
+        protected bool kid;
         double pulse, wave, earA, earV;
         public Bear() { Chase = true; }
         /// For the loading picture: pulls the honey pot up to the chest, takes a scoop, lets it sink again.
-        public bool Loading; public const double Loop = 2 * Math.PI / 2.9;
+        
         /// Starts where the loading picture stopped: sitting with the pot, then jumping up.
-        public void Greet() { theta = Math.PI - 1.08; sit = 1; w[2] = 1; Start(Act.Binky); }
+        public override void Greet() { theta = Math.PI - 1.08; sit = 1; w[2] = 1; Start(Act.Binky); }
 
         protected override Pose Build(double dt, Input n)
         {
@@ -27,7 +31,7 @@ namespace BunnyCursor
             // ears hang on a springy joint and wobble after every start, stop and landing
             earV += (-earA * 190 - earV * 9 + lagX * 260 * -face + lagVY * 6) * dt; earA = Cl(earA + earV * dt, -0.9, 0.9);
 
-            Pose p = new Pose(); p.bear = true;
+            Pose p = new Pose(); p.kind = kid ? 3 : 1;
             p.C = new V3(0, 0.90, 0);
             M3 cam = M3.X(0.22) * M3.Y(-theta);
             double sway = step * hopAmp * Mix(0.10, 0.06, run);
@@ -72,6 +76,11 @@ namespace BunnyCursor
                 h = V3.Lerp(h, p.H + new V3(0.455, 0.050 + 0.04 * Math.Sin(time * 9 + i), (0.195 + 0.02 * Math.Sin(time * 9)) * s), rub);
                 V3 hug = p.B + new V3(0.56, -0.02 + up * 0.27, 0.235 * s), jar = p.B + new V3(0.60, 0.15 + up * 0.27, 0.05 * s), mouth = p.H + new V3(0.590, -0.290, 0.05 * s);
                 h = V3.Lerp(h, lead > 0.5 ? V3.Lerp(jar, mouth, dip) : hug, honey);
+                if (kid)
+                {
+                    h = V3.Lerp(h, p.H + new V3(0.30, 0.12, 0.40 * s), peek);                                   // pulls the hood over the eyes
+                    h = V3.Lerp(h, p.B + V3.Lerp(new V3(0.50, 0.08, 0), new V3(0.54, 0.46, 0), dip) + new V3(-0.03, -0.03, 0.15 * s), honey);
+                }
                 h = V3.Lerp(h, hug + new V3(0.02, 0.05, 0), sleep);
                 h = V3.Lerp(h, p.B + new V3(0.02 + 0.03 * Math.Sin(time * 6), 0.06, 0.52 * s), flop);
                 h = V3.Lerp(h, p.C + new V3(0.36, -0.22, 0.22 * s), ball);
@@ -90,6 +99,12 @@ namespace BunnyCursor
             double pot = Math.Max(honey, sleep);
             p.carrotW = Cl((pot - 0.30) * 1.7, 0, 1);
             p.carrot = p.B + new V3(0.62 - up * 0.02, Mix(-0.13, -0.06, sleep) + up * 0.27, 0);
+            if (kid)
+            {
+                p.carrot = p.B + V3.Lerp(V3.Lerp(new V3(0.52, 0.11, 0), new V3(0.57, 0.50, 0), dip), new V3(0.58, 0.02, 0), sleep);
+                p.BR = new V3(Cl(peek, 0, 1), 0, 0); p.splayA = Math.Sin(time * Mix(6, 15, Math.Max(jump, tap))) * (1 - sleep);
+                p.foldA = Cl(p.foldA + ears * 0.8 + jump * 0.8, -0.2, 1.5); p.foldB = Cl(p.foldB + ears * 0.8 + jump * 0.8, -0.2, 1.5);
+            }
             p.chew = Math.Max(honey * (0.35 + 0.65 * (dip > 0.6 ? munch : 0.2)), jump);
             p.pulse = pulse * (0.5 + 0.5 * Math.Sin(time * 16)) + tap * 0.3;
 

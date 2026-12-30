@@ -51,7 +51,7 @@ namespace BunnyCursor
     {
         public M3 M, HM;
         public V3 C, B, BR, H, carrot;
-        public bool bear; public double pulse;
+        public int kind; public double pulse;               // kind: 0 rabbit, 1 bear, 2 dog, 3 child, 4 shark, 5 dwarf rabbit
         public double bp, open = 1, happy, chew, carrotW, alpha = 1;
         public double foldA, foldB, splayA, splayB;
         public V3[] sh = new V3[2], fp = new V3[2], hip = new V3[2], bpw = new V3[2];
@@ -87,6 +87,11 @@ namespace BunnyCursor
         protected static double Ease(double cur, double target, double rate, double dt) { return target + (cur - target) * Math.Exp(-rate * dt); }
 
         public void Place(double x, double y) { AX = x; AY = y; placed = true; }
+        public static readonly string[] Names = { "白色侏儒兔", "愛心小熊", "棉花小狗", "小雲", "波波", "雪球" }, Files = { "rabbit", "bear", "dog", "kid", "shark", "bunny" };
+        public static Rabbit New(int kind) { return kind == 5 ? new Bunny() : kind == 4 ? new Shark() : kind == 3 ? new Kid() : kind == 2 ? new Dog() : kind == 1 ? new Bear() : new Rabbit(); }
+        /// First appearance, right after the loading picture.
+        public virtual void Greet() { Start(Act.Binky); }
+        public bool Loading; public const double Loop = 2 * Math.PI / 2.9;     // Loading: the eating pose used for that picture
         public void Start(Act a) { act = a; actT = 0; }
         protected void Emit(char k, double x, double y, double vx, double vy, double life, double size)
         {

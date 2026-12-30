@@ -51,7 +51,7 @@ namespace BunnyCursor
         }
 
         readonly Control host = new Control();
-        IntPtr hdc, rc; uint prog, fbo, rb; readonly uint[] progs = new uint[2]; readonly Dictionary<string, int>[] tables = { new Dictionary<string, int>(), new Dictionary<string, int>() }; int cap;
+        IntPtr hdc, rc; uint prog, fbo, rb; readonly uint[] progs = new uint[6]; readonly Dictionary<string, int>[] tables = { new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>() }; int cap;
         D_v_u useProgram; D_vuu bindFb, bindRb; D_rbs rbStorage; D_loc getLoc; D_fv f1, f2, f3, f4; D_mv m3;
         Dictionary<string, int> locs;
         public IntPtr MemDC; IntPtr dib, oldBmp, bits; public int Size; Bitmap bmp; Graphics gfx;
@@ -77,7 +77,7 @@ namespace BunnyCursor
         // Each animal has its own program, built the first time it is shown.
         void Use(int kind)
         {
-            if (progs[kind] == 0) { System.Diagnostics.Stopwatch s = System.Diagnostics.Stopwatch.StartNew(); progs[kind] = Link(kind == 0 ? "rabbit.frag" : "bear.frag"); CompileMs = s.ElapsedMilliseconds; }
+            if (progs[kind] == 0) { System.Diagnostics.Stopwatch s = System.Diagnostics.Stopwatch.StartNew(); progs[kind] = Link(Rabbit.Files[kind] + ".frag"); CompileMs = s.ElapsedMilliseconds; }
             prog = progs[kind]; locs = tables[kind]; useProgram(prog);
         }
 
@@ -137,7 +137,7 @@ namespace BunnyCursor
         {
             Resize((int)Math.Round(pxu * View));
             bindFb(0x8D40, fbo); glViewport(0, 0, Size, Size);
-            Use(p.bear ? 1 : 0); U("uPulse", p.pulse);
+            Use(p.kind); U("uPulse", p.pulse);
             U("uRes", Size, Size); U("uPxu", pxu); U("uCenter", Mid.X, Mid.Y);
             U("uM", p.M); U("uC", p.C); U("uB", p.B); U("uBR", p.BR); U("uBP", p.bp); U("uH", p.H); U("uHM", p.HM);
             U("uEar", p.foldA, p.foldB, p.splayA, p.splayB);

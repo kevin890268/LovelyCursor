@@ -10,7 +10,17 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+#if DOG
+[assembly: System.Reflection.AssemblyTitle("Dog Cursor")]
+#elif BUNNY
+[assembly: System.Reflection.AssemblyTitle("Bunny Cursor")]
+#elif SHARK
+[assembly: System.Reflection.AssemblyTitle("Shark Cursor")]
+#elif KID
+[assembly: System.Reflection.AssemblyTitle("Kid Cursor")]
+#else
 [assembly: System.Reflection.AssemblyTitle("Bear Cursor")]
+#endif
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 
 namespace BunnyCursor
@@ -60,15 +70,26 @@ namespace BunnyCursor
 
     class Settings
     {
-        public int Size = 1, Eye = 0, Pet = 1; public bool Hide = true, Dot = false;   // Dot: the bear's honey dot instead of the normal arrow
-        static string PathName { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BunnyCursor", "settings.txt"); } }
+        public int Size = 1, Eye = 0, Pet = Default; public bool Hide = true, Dot = false;   // Dot: the bear's honey dot instead of the normal arrow
+#if DOG
+        public const int Default = 2; const string FileName = "dog.txt";
+#elif BUNNY
+        public const int Default = 5; const string FileName = "bunny.txt";
+#elif SHARK
+        public const int Default = 4; const string FileName = "shark.txt";
+#elif KID
+        public const int Default = 3; const string FileName = "kid.txt";
+#else
+        public const int Default = 1; const string FileName = "settings.txt";
+#endif
+        static string PathName { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BunnyCursor", FileName); } }
         public static Settings Load()
         {
             Settings s = new Settings();
             try
             {
                 string[] a = File.ReadAllText(PathName).Split(',');
-                s.Size = Math.Max(0, Math.Min(3, int.Parse(a[0]))); s.Eye = Math.Max(0, Math.Min(2, int.Parse(a[1]))); s.Hide = a[2] == "1"; if (a.Length > 3) s.Pet = a[3] == "0" ? 0 : 1; if (a.Length > 4) s.Dot = a[4] == "1";
+                s.Size = Math.Max(0, Math.Min(3, int.Parse(a[0]))); s.Eye = Math.Max(0, Math.Min(2, int.Parse(a[1]))); s.Hide = a[2] == "1"; if (a.Length > 3) s.Pet = Math.Max(0, Math.Min(5, int.Parse(a[3]))); if (a.Length > 4) s.Dot = a[4] == "1";
             }
             catch { }
             return s;
@@ -131,17 +152,17 @@ namespace BunnyCursor
                 }
                 return 0;
             }
-            if (a.Length > 1 && a[0] == "--sheet") { Sheet.Make(a[1], a.Length > 2 ? double.Parse(a[2]) : 58, a.Length > 3 && a[3] == "bear"); return 0; }
-            if (a.Length > 1 && a[0] == "--time") { using (Renderer q = new Renderer()) { Stopwatch s = Stopwatch.StartNew(); Pose z = new Bear().Step(0.016, new Input(), 48); q.Draw(z, new List<Particle>(), 48); long first = s.ElapsedMilliseconds; for (int i = 0; i < 200; i++) q.Draw(z, new List<Particle>(), 48); File.WriteAllText(a[1], "compile " + q.CompileMs + " ms, first frame " + first + " ms, then " + ((s.ElapsedMilliseconds - first) / 200.0).ToString("0.00") + " ms per frame"); } return 0; }
-            if (a.Length > 0 && a[0] == "--loading") { Splash.Make("src"); return 0; }
-            if (a.Length > 1 && a[0] == "--film") { Sheet.Film(a[1]); return 0; }
+            if (a.Length > 1 && a[0] == "--sheet") { Sheet.Make(a[1], a.Length > 2 ? double.Parse(a[2]) : 58, a.Length > 3 ? Array.IndexOf(Rabbit.Files, a[3]) : 0); return 0; }
+            if (a.Length > 1 && a[0] == "--time") { using (Renderer q = new Renderer()) { Stopwatch s = Stopwatch.StartNew(); Pose z = Rabbit.New(Settings.Default).Step(0.016, new Input(), 48); q.Draw(z, new List<Particle>(), 48); long first = s.ElapsedMilliseconds; for (int i = 0; i < 200; i++) q.Draw(z, new List<Particle>(), 48); File.WriteAllText(a[1], "compile " + q.CompileMs + " ms, first frame " + first + " ms, then " + ((s.ElapsedMilliseconds - first) / 200.0).ToString("0.00") + " ms per frame"); } return 0; }
+            if (a.Length > 0 && a[0] == "--loading") { Splash.Make("src", Settings.Default); return 0; }
+            if (a.Length > 1 && a[0] == "--film") { Sheet.Film(a[1], Settings.Default); return 0; }
             double limit = a.Length > 1 && a[0] == "--seconds" ? double.Parse(a[1]) : 0;
 
             bool mine; using (Mutex mx = new Mutex(true, "BunnyCursor.Single", out mine))
             {
-                if (!mine) { MessageBox.Show("已經打開了，請看右下角的小圖示。", "愛心小熊"); return 1; }
+                if (!mine) { MessageBox.Show("已經打開了，請看右下角的小圖示。", Rabbit.Names[Settings.Default]); return 1; }
                 try { Run(limit); return 0; }
-                catch (Exception e) { Native.RestoreArrow(); MessageBox.Show("打不開：\n" + e.Message, "愛心小熊"); return 2; }
+                catch (Exception e) { Native.RestoreArrow(); MessageBox.Show("打不開：\n" + e.Message, Rabbit.Names[Settings.Default]); return 2; }
             }
         }
 
@@ -161,10 +182,10 @@ namespace BunnyCursor
         {
             Application.EnableVisualStyles();
             Settings set = Settings.Load(); bool quit = false, on = true, hidden = false; int frames = 0; double cost = 0;
-            using (Splash heart = new Splash(Heights[set.Size], set.Pet == 1, set.Dot ? 0.30 : 0.52)) using (Renderer ren = new Renderer()) using (Overlay win = new Overlay()) using (NotifyIcon tray = new NotifyIcon())
+            using (Splash heart = new Splash(Heights[set.Size], set.Pet, set.Dot ? 0.30 : 0.52)) using (Renderer ren = new Renderer()) using (Overlay win = new Overlay()) using (NotifyIcon tray = new NotifyIcon())
             {
                 ren.Eye = Eyes[set.Eye];
-                Rabbit bun = set.Pet == 1 ? new Bear() : new Rabbit();
+                Rabbit bun = Rabbit.New(set.Pet);
                 using (Process g = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--guard " + Process.GetCurrentProcess().Id) { UseShellExecute = false })) { }
 
                 Action apply = delegate
@@ -190,15 +211,15 @@ namespace BunnyCursor
                 ToolStripMenuItem exit = new ToolStripMenuItem("結束"); exit.Click += delegate { quit = true; };
                 ContextMenuStrip menu = new ContextMenuStrip();
                 menu.Items.AddRange(new ToolStripItem[] { show, arrow, new ToolStripSeparator(),
-                    Group("角色", new string[] { "白色侏儒兔", "愛心小熊" }, set.Pet, delegate(int i) { set.Pet = i; set.Save(); bun = i == 1 ? new Bear() : new Rabbit(); label(); apply(); tray.Icon = Sheet.HeadIcon(ren, 64, i == 1); }),
+                    Group("角色", Rabbit.Names, set.Pet, delegate(int i) { set.Pet = i; set.Save(); bun = Rabbit.New(i); tray.Text = Rabbit.Names[i]; label(); apply(); tray.Icon = Sheet.HeadIcon(ren, 64, i); }),
                     Group("大小", new string[] { "小", "中", "大", "特大" }, set.Size, delegate(int i) { set.Size = i; set.Save(); }),
                     Group("眼睛顏色", new string[] { "深棕", "藍色", "紅寶石" }, set.Eye, delegate(int i) { set.Eye = i; ren.Eye = Eyes[i]; set.Save(); }),
                     boot, new ToolStripSeparator(), exit });
-                tray.ContextMenuStrip = menu; tray.Text = "愛心小熊"; tray.Icon = Sheet.HeadIcon(ren, 64, set.Pet == 1); tray.Visible = true;
+                tray.ContextMenuStrip = menu; tray.Text = Rabbit.Names[set.Pet]; tray.Icon = Sheet.HeadIcon(ren, 64, set.Pet); tray.Visible = true;
                 tray.DoubleClick += delegate { toggle(); };
 
                 win.Toggle = toggle; win.CursorsChanged = delegate { if (hidden) Native.HideArrow(bun.Chase); };
-                if (bun is Bear) ((Bear)bun).Greet(); else bun.Start(Act.Binky);
+                bun.Greet();
                 win.Listen(); Native.RegisterHotKey(win.Handle, 1, 0x4007, 0x42);
                 Native.ShowWindow(win.Handle, 4);
                 apply();
@@ -290,9 +311,9 @@ namespace BunnyCursor
     static class Sheet
     {
         delegate Input Script(double t);
-        static Bitmap Shot(Renderer ren, double pxu, double until, Act act, Script f, bool bear = false)
+        static Bitmap Shot(Renderer ren, double pxu, double until, Act act, Script f, int kind)
         {
-            Rabbit r = bear ? new Bear() : new Rabbit(); Pose p = null; bool started = false; double dt = 1 / 60.0;
+            Rabbit r = Rabbit.New(kind); Pose p = null; bool started = false; double dt = 1 / 60.0;
             for (double t = 0; t < until; t += dt)
             {
                 if (act != Act.None && !started && t > 1) { r.Start(act); started = true; }
@@ -301,7 +322,7 @@ namespace BunnyCursor
             ren.Draw(p, r.Parts, pxu); return ren.Snapshot();
         }
         /// One row per action, 40 frames each at 20 fps, for the preview page.
-        public static void Film(string file)
+        public static void Film(string file, int kind)
         {
             using (Renderer ren = new Renderer())
             {
@@ -321,7 +342,7 @@ namespace BunnyCursor
                 {
                     for (int row = 0; row < s.Length; row++)
                     {
-                        Bear b = new Bear(); bool started = false; int k = 0;
+                        Rabbit b = Rabbit.New(kind); bool started = false; int k = 0;
                         for (int i = 0; k < N; i++)
                         {
                             double t = i / 60.0; if (acts[row] != Act.None && !started && t > 1) { b.Start(acts[row]); started = true; }
@@ -335,21 +356,21 @@ namespace BunnyCursor
         }
         static Input Still(double t) { return new Input(); }
 
-        public static Icon HeadIcon(Renderer ren, int size, bool bear)
+        public static Icon HeadIcon(Renderer ren, int size, int kind)
         {
-            using (Bitmap b = Shot(ren, 40, 1.2, Act.None, Still, bear)) using (Bitmap o = new Bitmap(size, size))
+            using (Bitmap b = Shot(ren, 40, 1.2, Act.None, Still, kind)) using (Bitmap o = new Bitmap(size, size))
             {
-                using (Graphics g = Graphics.FromImage(o)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(b, new Rectangle(0, 0, size, size), bear ? new Rectangle(66, 38, 60, 60) : new Rectangle(46, 32, 96, 96), GraphicsUnit.Pixel); }
+                using (Graphics g = Graphics.FromImage(o)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(b, new Rectangle(0, 0, size, size), kind == 4 ? new Rectangle(54, 58, 72, 72) : kind == 2 ? new Rectangle(52, 52, 64, 64) : kind != 0 ? new Rectangle(66, 38, 60, 60) : new Rectangle(46, 32, 96, 96), GraphicsUnit.Pixel); }
                 IntPtr h = o.GetHicon(); try { using (Icon i = Icon.FromHandle(h)) return (Icon)i.Clone(); } finally { }
             }
         }
 
-        public static void Make(string file, double P, bool bear)
+        public static void Make(string file, double P, int kind)
         {
             using (Renderer ren = new Renderer())
             {
                 List<KeyValuePair<string, Bitmap>> s = new List<KeyValuePair<string, Bitmap>>();
-                Action<string, double, Act, Script> add = delegate(string n, double t, Act a, Script f) { s.Add(new KeyValuePair<string, Bitmap>(n, Shot(ren, P, t, a, f, bear))); };
+                Action<string, double, Act, Script> add = delegate(string n, double t, Act a, Script f) { s.Add(new KeyValuePair<string, Bitmap>(n, Shot(ren, P, t, a, f, kind))); };
                 add("idle", 2.0, Act.None, Still);
                 add("run L a", 1.02, Act.None, delegate(double t) { return new Input { x = -t * 700 }; });
                 add("run L b", 1.10, Act.None, delegate(double t) { return new Input { x = -t * 700 }; });
@@ -376,7 +397,7 @@ namespace BunnyCursor
                     g.Clear(Color.FromArgb(214, 226, 240));
                     for (int i = 0; i < s.Count; i++) { g.DrawImage(s[i].Value, i % c * w, i / c * w, w, w); g.DrawString(s[i].Key, f, Brushes.Black, i % c * w + 6, i / c * w + 4); g.DrawRectangle(Pens.LightSteelBlue, i % c * w, i / c * w, w, w); }
                     Color[] bg = { Color.White, Color.FromArgb(30, 30, 34), Color.FromArgb(0, 103, 192), Color.FromArgb(243, 243, 243) };
-                    for (int i = 0; i < 4; i++) { using (Brush b = new SolidBrush(bg[i])) g.FillRectangle(b, i * 340, rows * w, 340, 170); using (Bitmap m = Shot(ren, 48, 1.2, Act.None, Still, bear)) g.DrawImage(m, i * 340 - 25, rows * w - 28, m.Width, m.Height); using (Bitmap m = Shot(ren, 32, 1.2, Act.None, Still, bear)) g.DrawImage(m, i * 340 + 180, rows * w + 10, m.Width, m.Height); }
+                    for (int i = 0; i < 4; i++) { using (Brush b = new SolidBrush(bg[i])) g.FillRectangle(b, i * 340, rows * w, 340, 170); using (Bitmap m = Shot(ren, 48, 1.2, Act.None, Still, kind)) g.DrawImage(m, i * 340 - 25, rows * w - 28, m.Width, m.Height); using (Bitmap m = Shot(ren, 32, 1.2, Act.None, Still, kind)) g.DrawImage(m, i * 340 + 180, rows * w + 10, m.Width, m.Height); }
                     o.Save(file, ImageFormat.Png);
                 }
             }

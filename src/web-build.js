@@ -3,8 +3,8 @@ const fs=require('fs'),p=require('path'),f=n=>fs.readFileSync(p.join(__dirname,n
 const frag=f('bear.frag').replace('#version 330','#version 300 es\nprecision highp float;\nprecision highp int;');
 // One call of pixel() compiles about five times faster in Windows browsers; the page smooths by drawing larger instead.
 const web=frag.slice(0,frag.indexOf('void main(){'))+'void main(){ frag=pixel(gl_FragCoord.xy); }';
-const page=f('web.html').replace('@@FRAG@@',()=>web).replace('@@STRIP@@',f('loading.txt').trim())
-  .replace('@@LOADING@@',()=>'data:image/png;base64,'+fs.readFileSync(p.join(__dirname,'loading.png')).toString('base64'));
+const page=f('web.html').replace('@@FRAG@@',()=>web).replace('@@STRIP@@',f('loading-bear.txt').trim())
+  .replace('@@LOADING@@',()=>'data:image/png;base64,'+fs.readFileSync(p.join(__dirname,'loading-bear.png')).toString('base64'));
 const size=Math.round(fs.statSync(p.join(__dirname,'..','BearCursor.exe')).size/1024);
 const get=`<a class="get" href="BearCursor.exe" download>下載到 Windows 桌面</a>
 <p class="soft">免費，${size} KB，不用安裝。需要 Windows 10 或 11 的電腦。</p>

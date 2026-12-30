@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小雲預覽</title>
+<style>
+body{margin:0;padding:28px 24px 40px;background:#dfe9f2;color:#3b2a28;font:16px/1.5 "Microsoft JhengHei UI","PingFang TC",sans-serif}
+body.w{background:#fff}body.d{background:#1e1e22;color:#f1e9e4}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;max-width:1240px;margin:0 auto 20px}
+h1{font-size:24px;margin:0;margin-right:auto}
+button{font:inherit;padding:6px 14px;border:1px solid currentColor;border-radius:6px;background:none;color:inherit;cursor:pointer}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:8px;max-width:1240px;margin:auto}
+figure{margin:0;text-align:center}
+i{display:block;width:235px;height:235px;margin:auto;background:url(kid-film.png) 0 calc(var(--r)*-235px);animation:p 2s steps(40) infinite}
+@keyframes p{to{background-position-x:-9400px}}
+figcaption{margin-top:-22px}
+</style></head><body>
+<header><h1>小雲</h1><div><button data-c="">淺藍底</button> <button data-c="w">白底</button> <button data-c="d">深色底</button></div></header>
+<main></main>
+<script>
+["慢慢移動：搖搖晃晃走","快速移動：小跑步","點左鍵：伸手拍一下","連點兩下：跳起來，飄出愛心","拖曳：兩手拉住你","滾輪：滾成一團棉花","閒置：抱著骨頭餅乾吃","放著不動：坐著睡著","用力搖晃滑鼠：頭暈","打字：拉下帽子遮住眼睛"].forEach((t,r)=>{
+const f=document.createElement("figure");f.innerHTML=`<i style="--r:${r}"></i><figcaption>${t}</figcaption>`;document.querySelector("main").append(f)});
+document.querySelectorAll("button").forEach(b=>b.onclick=()=>document.body.className=b.dataset.c);
+</script></body></html>

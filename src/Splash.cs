@@ -23,13 +23,13 @@ namespace BunnyCursor
         [DllImport("gdi32")] static extern bool DeleteObject(IntPtr o);
 
         volatile bool ready;
-        readonly double height, gap; readonly bool bear;
+        readonly double height, gap; readonly int kind;
         public volatile bool Placed; public double X, Y;
 
-        public Splash(double height, bool bear, double gap)
+        public Splash(double height, int kind, double gap)
         {
-            this.height = height; this.bear = bear; this.gap = gap;
-            Thread t = new Thread(delegate() { try { if (bear) RunBear(); else Run(); } catch { } });     // only decoration: never stops the pet
+            this.height = height; this.kind = kind; this.gap = gap;
+            Thread t = new Thread(delegate() { try { if (kind > 0) RunStrip(); else Run(); } catch { } });     // only decoration: never stops the pet
             t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start();
         }
         /// The pet is on screen: the loading picture goes away.
@@ -69,12 +69,12 @@ namespace BunnyCursor
 
         static Stream Res(string n) { return typeof(Splash).Assembly.GetManifestResourceStream(n); }
 
-        void RunBear()
+        void RunStrip()
         {
-            string[] v; using (StreamReader r = new StreamReader(Res("loading.txt"))) v = r.ReadToEnd().Trim().Split(' ');
+            string[] v; using (StreamReader r = new StreamReader(Res("loading-" + Rabbit.Files[kind] + ".txt"))) v = r.ReadToEnd().Trim().Split(' ');
             int count = int.Parse(v[0]), cw = int.Parse(v[1]), ch = int.Parse(v[2]);
             double hx = Num(v[3]), hy = Num(v[4]), unit = Num(v[5]), loop = Num(v[6]);
-            using (Bitmap strip = new Bitmap(Res("loading.png"))) using (Overlay win = new Overlay())
+            using (Bitmap strip = new Bitmap(Res("loading-" + Rabbit.Files[kind] + ".png"))) using (Overlay win = new Overlay())
             {
                 Stopwatch sw = Stopwatch.StartNew(); IntPtr h = win.Handle; double last = 0, gone = -1;
                 while (true)
@@ -116,13 +116,13 @@ namespace BunnyCursor
         }
 
         /// Draws the strip: one row of frames, cropped to what the bear covers.
-        public static void Make(string dir)
+        public static void Make(string dir, int kind)
         {
             const int Count = 32; const double Unit = 64;
             using (Renderer ren = new Renderer())
             {
-                Bear b = new Bear { Loading = true }; Input n = new Input { x = 500, y = 500, busy = true };
-                double dt = Bear.Loop / Count / 4; Pose p = null; List<Bitmap> all = new List<Bitmap>(); PointF hot = new PointF();
+                Rabbit b = Rabbit.New(kind); b.Loading = true; Input n = new Input { x = 500, y = 500, busy = true };
+                double dt = Rabbit.Loop / Count / 4; Pose p = null; List<Bitmap> all = new List<Bitmap>(); PointF hot = new PointF();
                 while (b.act != Act.Eat) b.Step(dt, n, Unit);
                 for (int i = 0; i < Count * 4 * 2; i++) p = b.Step(dt, n, Unit);
                 int l = 9999, r = 0, top = 9999, bot = 0;
@@ -136,9 +136,9 @@ namespace BunnyCursor
                 using (Bitmap o = new Bitmap(w * Count, h, PixelFormat.Format32bppArgb))
                 {
                     using (Graphics g = Graphics.FromImage(o)) for (int i = 0; i < Count; i++) g.DrawImage(all[i], new Rectangle(i * w, 0, w, h), l - 1, top - 1, w, h, GraphicsUnit.Pixel);
-                    o.Save(Path.Combine(dir, "loading.png"), ImageFormat.Png);
+                    o.Save(Path.Combine(dir, "loading-" + Rabbit.Files[kind] + ".png"), ImageFormat.Png);
                 }
-                File.WriteAllText(Path.Combine(dir, "loading.txt"), string.Format(CultureInfo.InvariantCulture, "{0} {1} {2} {3:0.00} {4:0.00} {5} {6:0.0000}", Count, w, h, hot.X - l + 1, hot.Y - top + 1, Unit, Bear.Loop));
+                File.WriteAllText(Path.Combine(dir, "loading-" + Rabbit.Files[kind] + ".txt"), string.Format(CultureInfo.InvariantCulture, "{0} {1} {2} {3:0.00} {4:0.00} {5} {6:0.0000}", Count, w, h, hot.X - l + 1, hot.Y - top + 1, Unit, Rabbit.Loop));
             }
         }
 
