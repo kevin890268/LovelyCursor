@@ -10,7 +10,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: System.Reflection.AssemblyTitle("Bunny Cursor")]
+[assembly: System.Reflection.AssemblyTitle("Bear Cursor")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 
 namespace BunnyCursor

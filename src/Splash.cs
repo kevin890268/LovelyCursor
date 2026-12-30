@@ -1,5 +1,5 @@
 // Shown beside the pointer while the graphics card prepares the pet: the bear with its honey pot (a picture strip
-// made with "BunnyCursor.exe --loading"), or a beating heart for the rabbit.
+// made with "BearCursor.exe --loading"), or a beating heart for the rabbit.
 // It has its own thread, because the main one is busy during that time.
 using System;
 using System.Collections.Generic;
